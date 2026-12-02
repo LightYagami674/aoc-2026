@@ -1,0 +1,6 @@
+/target
+/inputs
+/puzzles
+.env
+.env.*
+.DS_Store

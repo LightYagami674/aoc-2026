@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lesson 0002 · Iterating Characters, Enums &amp; Exhaustive match</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Lesson 0002 · Pure-std Rust</p>
+    <h1>Iterating <code>char</code>s, Modeling with <code>enum</code>, &amp; Exhaustive <code>match</code></h1>
+    <p>Why Rust forbids <code>s[0]</code> on strings, how to walk characters or bytes idiomatically, and why pairing <code>enum</code> with <code>match</code> eliminates entire classes of state bugs.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. Why <code>s[0]</code> Fails: <code>.chars()</code> vs <code>.bytes()</code></h2>
+      <p>
+        In Python, JavaScript, or C, indexing a string like <code>s[0]</code> is second nature. In Rust, <code>&amp;str</code> is guaranteed to be valid UTF-8, where a single character can take 1 to 4 bytes—so O(1) character indexing does not exist.
+      </p>
+      <p>
+        Instead, trim trailing newlines with <code>.trim()</code> and choose explicitly between <a href="https://doc.rust-lang.org/std/primitive.str.html#method.chars"><code>.chars()</code></a> (Unicode scalar values, <code>char</code>) or <a href="https://doc.rust-lang.org/std/primitive.str.html#method.bytes"><code>.bytes()</code></a> (raw <code>u8</code> values when your input is pure ASCII).
+      </p>
+
+<pre><code>// Toy example: counting compass steps in a hiker's trail log
+let log = "NNEESW\n";
+
+for step in log.trim().chars() {
+    println!("Heading: {step}");
+}</code></pre>
+
+      <div class="callout">
+        <strong>Watch out for trailing newlines:</strong> Files read from disk almost always end with <code>\n</code>. Calling <code>input.trim()</code> before <code>.chars()</code> strips leading and trailing whitespace so <code>'\n'</code> doesn't trip your parser.
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Modeling Fixed States with <code>enum</code> &amp; <code>match</code></h2>
+      <p>
+        When a value can only be one of a small, fixed set of variants, Rustaceans prefer a custom <a href="https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html"><code>enum</code></a> over raw strings or magic integers. Paired with <a href="https://doc.rust-lang.org/book/ch06-02-match.html"><code>match</code></a>, the compiler forces you to handle every variant—if you miss one, your code won't compile.
+      </p>
+
+<pre><code>#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Weekday {
+    Mon, Tue, Wed, Thu, Fri, Sat, Sun,
+}
+
+impl Weekday {
+    fn from_char(c: char) -> Self {
+        match c {
+            'M' => Self::Mon,
+            'T' => Self::Tue,
+            'W' => Self::Wed,
+            other => panic!("unexpected code: {other}"),
+        }
+    }
+
+    fn index(self) -> i64 {
+        self as i64 // C-like enums can cast directly to integers: 0, 1, 2...
+    }
+}</code></pre>
+
+      <p>
+        Adding <code>#[derive(Clone, Copy, PartialEq, Eq)]</code> lets small fieldless enums pass by copy (no move errors!) and compare directly with <code>==</code>.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Bonus Pitfall: <code>%</code> vs <code>.rem_euclid()</code></h2>
+      <p>
+        Like C and Java, Rust's <code>%</code> operator computes <strong>remainder</strong>, not mathematical modulo: <code>(-1_i64) % 7</code> evaluates to <code>-1</code>, not <code>6</code>. When wrapping negative differences onto <code>0..n</code>, use <a href="https://doc.rust-lang.org/std/primitive.i64.html#method.rem_euclid"><code>.rem_euclid(n)</code></a>, which always returns a non-negative result in <code>0..n</code>.
+      </p>
+    </section>
+
+    <section>
+      <h2>4. Retrieval Check</h2>
+
+      <div class="quiz" data-answer="2" data-explanation="UTF-8 characters vary from 1 to 4 bytes, so Rust forbids O(1) byte-ambiguous indexing like s[0].">
+        <p><strong>Q1.</strong> Why does Rust reject indexing a <code>&amp;str</code> directly with <code>s[0]</code>?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Strings always live inside static memory</button>
+          <button class="quiz-option" type="button">String slices only allow mutable borrows</button>
+          <button class="quiz-option" type="button">UTF-8 characters have variable byte lengths</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="0" data-explanation="Deriving Copy lets small fieldless enums copy implicitly on assignment instead of moving ownership.">
+        <p><strong>Q2.</strong> What does adding <code>Copy</code> to a fieldless <code>enum</code> enable?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Implicit value copying without moving ownership</button>
+          <button class="quiz-option" type="button">Automatic printing inside format macro calls</button>
+          <button class="quiz-option" type="button">Dynamic heap allocation across worker threads</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="1" data-explanation="(-2_i64).rem_euclid(7) wraps cleanly to 5, whereas (-2_i64) % 7 stays -2.">
+        <p><strong>Q3.</strong> What does <code>(-2_i64).rem_euclid(7)</code> evaluate to in Rust?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Negative two</button>
+          <button class="quiz-option" type="button">Positive five</button>
+          <button class="quiz-option" type="button">Positive two</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Recommended Primary Reading</h2>
+      <p>
+        Read <a href="https://doc.rust-lang.org/book/ch06-02-match.html">The Rust Programming Language, Ch. 6.2: The <code>match</code> Control Flow Construct</a> (about 7 minutes) to master exhaustive pattern matching and binding values in arms.
+      </p>
+    </section>
+
+    <nav class="related">
+      <strong>Keep handy:</strong>
+      <a href="../reference/chars-enums-and-match.html">Reference Sheet: Characters, Enums &amp; Modulo</a> ·
+      <a href="./0001-parsing-lines-and-entry-api.html">Previous: Lesson 0001</a>
+    </nav>
+  </main>
+
+  <footer>
+    Stuck on a compiler error or curious why Rust chose a particular signature? Ask follow-up questions anytime — your agent is your Rust tutor.
+  </footer>
+</body>
+</html>

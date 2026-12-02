@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reference · String Parsing &amp; HashMap Cheatsheet</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Reference Sheet · Pure-std Rust</p>
+    <h1>String Parsing &amp; <code>HashMap</code> Quick Reference</h1>
+    <p>Printable summary of <a href="https://doc.rust-lang.org/std/primitive.str.html"><code>str</code></a> parsing and <a href="https://doc.rust-lang.org/std/collections/struct.HashMap.html"><code>std::collections::HashMap</code></a> patterns.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Splitting &amp; Parsing <code>&amp;str</code></h2>
+<pre><code>// Borrowed lines (skips trailing '\n', handles '\r\n')
+for line in text.lines() { /* line: &amp;str */ }
+
+// Split on arbitrary ASCII whitespace runs
+let words: Vec&lt;&amp;str&gt; = line.split_whitespace().collect();
+
+// Parse into a concrete type with turbofish ::&lt;T&gt;
+let n = line.trim().parse::&lt;i64&gt;().expect("integer");
+
+// Parse all valid lines, skipping blanks or non-numbers
+let nums: Vec&lt;i64&gt; = text
+    .lines()
+    .filter_map(|l| l.trim().parse::&lt;i64&gt;().ok())
+    .collect();</code></pre>
+    </section>
+
+    <section>
+      <h2><code>HashMap&lt;K, V&gt;</code> Idioms</h2>
+<pre><code>use std::collections::HashMap;
+
+let mut map: HashMap&lt;&amp;str, usize&gt; = HashMap::new();
+
+// Insert or update in a single lookup (returns &amp;mut V)
+*map.entry("tea").or_insert(0) += 1;
+
+// Lazy default (runs closure only when key is absent)
+let list = map.entry("coffee").or_insert_with(Vec::new);
+
+// Read without mutating: returns Option&lt;&amp;V&gt;
+let tea_count: usize = map.get("tea").copied().unwrap_or(0);
+
+// Borrow pairs (&amp;K, &amp;V) vs. consume map into owned (K, V)
+for (k, v) in map.iter() { /* borrows map */ }
+let mut pairs: Vec&lt;(&amp;str, usize)&gt; = map.into_iter().collect();
+pairs.sort_by_key(|&amp;(_, count)| std::cmp::Reverse(count));</code></pre>
+    </section>
+
+    <nav class="related">
+      <strong>Source Lesson:</strong> <a href="../lessons/0001-parsing-lines-and-entry-api.html">Lesson 0001 · Line Parsing &amp; HashMap Entry API</a>
+    </nav>
+  </main>
+</body>
+</html>

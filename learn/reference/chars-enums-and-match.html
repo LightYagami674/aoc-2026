@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reference · Characters, Enums &amp; Modulo</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Reference Sheet · Pure-std Rust</p>
+    <h1>Characters, Enums &amp; Modular Wrapping</h1>
+    <p>Printable summary of <a href="https://doc.rust-lang.org/std/primitive.str.html"><code>str</code></a> character iteration, fieldless <code>enum</code> patterns, and <a href="https://doc.rust-lang.org/std/primitive.i64.html#method.rem_euclid"><code>rem_euclid</code></a>.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Walking Characters &amp; Bytes</h2>
+<pre><code>let s = text.trim(); // strip trailing '\n' / '\r\n'
+
+// Iterate Unicode scalar values (char)
+for ch in s.chars() { /* ch: char */ }
+
+// Iterate ASCII bytes (u8) with byte literals b'a'
+for b in s.bytes() { /* b: u8 */ }
+
+// Pair adjacent items or track position
+for (idx, ch) in s.chars().enumerate() { /* idx: usize, ch: char */ }</code></pre>
+    </section>
+
+    <section>
+      <h2>Fieldless <code>enum</code> &amp; <code>match</code></h2>
+<pre><code>#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Direction { North, East, South, West }
+
+impl Direction {
+    fn from_char(c: char) -> Self {
+        match c {
+            'N' => Self::North,
+            'E' => Self::East,
+            'S' => Self::South,
+            'W' => Self::West,
+            other => panic!("unexpected char: {other}"),
+        }
+    }
+}
+
+// Wrap signed differences safely into 0..n
+let wrapped = (-2_i64).rem_euclid(4); // 2 (whereas -2 % 4 == -2)</code></pre>
+    </section>
+
+    <nav class="related">
+      <strong>Source Lesson:</strong> <a href="../lessons/0002-chars-enums-and-match.html">Lesson 0002 · Iterating Characters, Enums &amp; Exhaustive match</a>
+    </nav>
+  </main>
+</body>
+</html>

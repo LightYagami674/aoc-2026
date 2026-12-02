@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lesson 0001 · Line Parsing &amp; HashMap Entry API</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Lesson 0001 · Pure-std Rust</p>
+    <h1>Parsing Text Lines &amp; Mutating Maps with <code>entry()</code></h1>
+    <p>Two core <code>std</code> idioms every Rust developer uses on day one: turning borrowed text into typed values without exceptions, and updating a <code>HashMap</code> in a single borrow-checker-friendly lookup.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. From <code>&amp;str</code> to Typed Values Without Exceptions</h2>
+      <p>
+        In Rust, functions that read input almost always hand you a borrowed string slice (<code>&amp;str</code>), not an owned <code>String</code>.
+        Calling <a href="https://doc.rust-lang.org/std/primitive.str.html#method.lines"><code>.lines()</code></a> yields an iterator of <code>&amp;str</code> slices—zero heap allocations per line—and cleanly handles both <code>\n</code> and <code>\r\n</code>.
+      </p>
+      <p>
+        To convert a slice into a number, Rust uses <a href="https://doc.rust-lang.org/std/primitive.str.html#method.parse"><code>.parse()</code></a>, which returns a <code>Result&lt;T, E&gt;</code> rather than throwing an exception. When the target type isn't obvious from context, specify it with the <strong>turbofish</strong> syntax (<code>::&lt;i64&gt;</code>).
+      </p>
+
+<pre><code>// Toy example: summing rainfall millimeters from a daily weather log
+let log = "12\n\n7\n19\n";
+
+let readings: Vec&lt;i64&gt; = log
+    .lines()
+    .map(str::trim)
+    .filter(|line| !line.is_empty())
+    .map(|line| line.parse::&lt;i64&gt;().expect("valid integer"))
+    .collect();
+// readings == vec![12, 7, 19]</code></pre>
+
+      <div class="callout">
+        <strong>Why <code>.filter_map(|s| s.trim().parse::&lt;i64&gt;().ok())</code> is handy:</strong>
+        <code>.ok()</code> converts <code>Result&lt;i64, _&gt;</code> into <code>Option&lt;i64&gt;</code>, and <code>filter_map</code> automatically skips <code>None</code> (such as trailing blank lines) while unwrapping every <code>Some(n)</code>.
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Updating a <code>HashMap</code> with <code>entry()</code></h2>
+      <p>
+        In Python or JavaScript, you might check if a key exists, insert a default if missing, and then index again to update it.
+        Rust's <a href="https://doc.rust-lang.org/std/collections/struct.HashMap.html#method.entry"><code>HashMap::entry</code></a> does that in <strong>one</strong> lookup and returns an <code>Entry</code> enum—sidestepping double-borrowing issues.
+      </p>
+
+<pre><code>use std::collections::HashMap;
+
+// Toy example: tallying coffee drinks ordered at a cafe counter
+let orders = ["latte", "espresso", "latte", "cortado", "latte"];
+let mut counts: HashMap&lt;&amp;str, usize&gt; = HashMap::new();
+
+for drink in orders {
+    let total = counts.entry(drink).or_insert(0);
+    *total += 1;
+}</code></pre>
+
+      <p>
+        Notice two subtle Rust details in those three lines:
+      </p>
+      <ul>
+        <li><code>.or_insert(0)</code> returns a <strong>mutable reference</strong> (<code>&amp;mut usize</code>) pointing directly inside the map's storage.</li>
+        <li>To increment the number behind that reference, you dereference it with <code>*total += 1</code> (or chain it directly: <code>*counts.entry(drink).or_insert(0) += 1;</code>).</li>
+      </ul>
+      <p>
+        Later, if you want to sort entries without destroying the map, iterate by reference with <code>counts.iter()</code> (yielding <code>(&amp;&amp;str, &amp;usize)</code>), or consume the map with <code>counts.into_iter()</code> to take ownership of a <code>Vec&lt;(&amp;str, usize)&gt;</code>.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Retrieval Check (Test Your Mental Model)</h2>
+
+      <div class="quiz" data-answer="1" data-explanation="str::lines() yields borrowed &amp;str slices pointing into the original text without allocating.">
+        <p><strong>Q1.</strong> What item type does calling <code>text.lines()</code> on a <code>&amp;str</code> yield?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Owned String heap values</button>
+          <button class="quiz-option" type="button">Borrowed str slices directly</button>
+          <button class="quiz-option" type="button">Raw UTF-8 byte arrays</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="2" data-explanation=".or_insert(0) returns &amp;mut V, so you dereference it with * to update the stored value.">
+        <p><strong>Q2.</strong> Why does updating a counter after <code>.or_insert(0)</code> require <code>*total += 1</code>?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">The method returns an Option value</button>
+          <button class="quiz-option" type="button">The map clones every stored key</button>
+          <button class="quiz-option" type="button">The method returns a mutable reference</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="0" data-explanation="HashMap::into_iter() takes ownership of the map and yields owned (K, V) pairs ready to sort.">
+        <p><strong>Q3.</strong> Which method consumes a <code>HashMap&lt;K, V&gt;</code> into owned <code>(K, V)</code> pairs for a <code>Vec</code>?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Calling into_iter on the map</button>
+          <button class="quiz-option" type="button">Calling iter_mut on the map</button>
+          <button class="quiz-option" type="button">Calling values on the map</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Recommended Primary Reading</h2>
+      <p>
+        Read <a href="https://doc.rust-lang.org/book/ch08-03-hash-maps.html">The Rust Programming Language, Ch. 8.3: Storing Keys with Associated Values in Hash Maps</a> (about 8 minutes) to see how ownership interacts with <code>HashMap</code> keys and values.
+      </p>
+    </section>
+
+    <nav class="related">
+      <strong>Keep handy:</strong> <a href="../reference/str-parsing-and-hashmap.html">Reference Sheet: String Parsing &amp; HashMap Cheatsheet</a>
+    </nav>
+  </main>
+
+  <footer>
+    Stuck on a compiler error or curious why Rust chose a particular signature? Ask follow-up questions anytime — your agent is your Rust tutor.
+  </footer>
+</body>
+</html>
