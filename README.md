@@ -7,16 +7,17 @@ Solving Advent of Code 2026 in pure-`std` Rust with automated daily puzzle prep 
 - `src/bin/dayXX.rs` — Your solution files (generated as blank Day Templates)
 - `src/lib.rs` — Shared helpers (`read_input(day)`)
 - `src/bin/fetch.rs` — Pure-`std` Rust fetcher for inputs, puzzle Markdown, and Day Templates
-- `scripts/setup-aoc-cookie.sh` — Interactive setup wizard for your Advent of Code Session Token
 - `learn/` — Stateful Rust learning workspace (Daily Lessons, Reference Sheets, Learning Records)
 - `inputs/` & `puzzles/` — Gitignored Personal Inputs and local Puzzle Statements
 
 ## One-Time Setup
 
-Run the interactive cookie wizard to store and verify your Advent of Code Session Token in `~/.config/aoc/session.env` (`0600`):
+Store your Advent of Code Session Token privately in `~/.config/aoc/session.env` (`chmod 600`):
 
 ```bash
-./scripts/setup-aoc-cookie.sh
+mkdir -p ~/.config/aoc && chmod 700 ~/.config/aoc
+printf "AOC_SESSION='%s'\n" "<your-session-cookie>" > ~/.config/aoc/session.env
+chmod 600 ~/.config/aoc/session.env
 ```
 
 ## Daily Workflow

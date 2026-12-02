@@ -149,7 +149,7 @@ fn load_session() -> Result<String, String> {
     }
 
     Err(
-        "Advent of Code session cookie not found. Run './scripts/setup-aoc-cookie.sh' to configure ~/.config/aoc/session.env"
+        "Advent of Code session cookie not found. Set AOC_SESSION='<cookie>' in ~/.config/aoc/session.env (mode 0600)."
             .into(),
     )
 }
