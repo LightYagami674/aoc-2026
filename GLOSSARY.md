@@ -5,7 +5,7 @@ Domain language for the Advent of Code 2026 Rust repository and its daily prepar
 ## Language
 
 **Day Template**:
-The blank Rust solution file generated for a single Advent of Code day, ready for the solver to implement Part 1 and Part 2.
+The blank Rust solution file generated for a single part of an Advent of Code day, ready for the solver to implement `solve`.
 _Avoid_: boilerplate, stub, scaffold
 
 **Personal Input**:

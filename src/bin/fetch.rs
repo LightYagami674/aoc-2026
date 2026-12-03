@@ -34,25 +34,23 @@ fn run() -> Result<(), String> {
     }
 
     let puzzle_path = format!("puzzles/day{day:02}.md");
-    if refresh || !Path::new(&puzzle_path).exists() {
+    let puzzle_md = if refresh || !Path::new(&puzzle_path).exists() {
         let url = format!("https://adventofcode.com/{YEAR}/day/{day}");
         let html = curl_get(&url, &session)?;
         let markdown = html_to_markdown(&html)?;
-        fs::write(&puzzle_path, markdown)
+        fs::write(&puzzle_path, &markdown)
             .map_err(|e| format!("failed to write {puzzle_path}: {e}"))?;
         println!("Wrote {puzzle_path}");
+        markdown
     } else {
         println!("Cached {puzzle_path} (use --refresh to update)");
-    }
+        fs::read_to_string(&puzzle_path)
+            .map_err(|e| format!("failed to read {puzzle_path}: {e}"))?
+    };
 
-    let template_path = format!("src/bin/day{day:02}.rs");
-    if !Path::new(&template_path).exists() {
-        let template = render_day_template(day);
-        fs::write(&template_path, template)
-            .map_err(|e| format!("failed to write {template_path}: {e}"))?;
-        println!("Created {template_path}");
-    } else {
-        println!("Preserved {template_path} (already exists)");
+    ensure_part_template(day, 1)?;
+    if has_part2(&puzzle_md) {
+        ensure_part_template(day, 2)?;
     }
 
     Ok(())
@@ -202,45 +200,37 @@ fn curl_get(url: &str, session: &str) -> Result<String, String> {
         .map_err(|e| format!("response from {url} was not valid UTF-8: {e}"))
 }
 
-fn render_day_template(day: u8) -> String {
+fn ensure_part_template(day: u8, part: u8) -> Result<(), String> {
+    let template_path = format!("src/bin/day{day:02}_part{part}.rs");
+    if !Path::new(&template_path).exists() {
+        let template = render_part_template(day, part);
+        fs::write(&template_path, template)
+            .map_err(|e| format!("failed to write {template_path}: {e}"))?;
+        println!("Created {template_path}");
+    } else {
+        println!("Preserved {template_path} (already exists)");
+    }
+    Ok(())
+}
+
+fn has_part2(puzzle_md: &str) -> bool {
+    puzzle_md.contains("Part Two")
+}
+
+fn render_part_template(day: u8, part: u8) -> String {
     format!(
         r#"use std::time::Instant;
 
 const DAY: u8 = {day};
 
-fn part1(_input: &str) -> i64 {{
-    todo!()
-}}
-
-fn part2(_input: &str) -> i64 {{
+fn solve(_input: &str) -> i64 {{
     todo!()
 }}
 
 fn main() {{
     let input = aoc_2026::read_input(DAY);
-
-    let t1 = Instant::now();
-    println!("Part 1: {{}} ({{:?}})", part1(&input), t1.elapsed());
-
-    let t2 = Instant::now();
-    println!("Part 2: {{}} ({{:?}})", part2(&input), t2.elapsed());
-}}
-
-#[cfg(test)]
-mod tests {{
-    use super::*;
-
-    const EXAMPLE: &str = "";
-
-    #[test]
-    fn test_part1() {{
-        assert_eq!(part1(EXAMPLE), 0);
-    }}
-
-    #[test]
-    fn test_part2() {{
-        assert_eq!(part2(EXAMPLE), 0);
-    }}
+    let t = Instant::now();
+    println!("Day {{DAY}} Part {part}: {{}} ({{:?}})", solve(&input), t.elapsed());
 }}
 "#
     )
@@ -528,5 +518,17 @@ mod tests {
         assert!(md.contains("- Item `a`"));
         assert!(md.contains("- See [about](https://adventofcode.com/2026/about)"));
         assert!(md.contains("---\n\n## --- Part Two ---"));
+        assert!(has_part2(&md));
+        assert!(!has_part2("## --- Day 1: Sample ---\n\nOnly part one."));
+    }
+
+    #[test]
+    fn test_render_part_template_has_no_tests() {
+        let p1 = render_part_template(1, 1);
+        let p2 = render_part_template(1, 2);
+        assert!(p1.contains("Day {DAY} Part 1:"));
+        assert!(p2.contains("Day {DAY} Part 2:"));
+        assert!(!p1.contains("#[cfg(test)]"));
+        assert!(!p2.contains("#[cfg(test)]"));
     }
 }

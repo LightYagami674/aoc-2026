@@ -4,9 +4,9 @@ Solving Advent of Code 2026 in pure-`std` Rust with automated daily puzzle prep 
 
 ## Layout
 
-- `src/bin/dayXX.rs` — Your solution files (generated as blank Day Templates)
+- `src/bin/dayXX_part1.rs`, `src/bin/dayXX_part2.rs` — Your solution files (generated as blank Day Templates per part)
 - `src/lib.rs` — Shared helpers (`read_input(day)`)
-- `src/bin/fetch.rs` — Pure-`std` Rust fetcher for inputs, puzzle Markdown, and Day Templates
+- `src/bin/fetch.rs` — Pure-`std` Rust fetcher for inputs, puzzle Markdown, and per-part Day Templates
 - `learn/` — Stateful Rust learning workspace (Daily Lessons, Reference Sheets, Learning Records)
 - `inputs/` & `puzzles/` — Gitignored Personal Inputs and local Puzzle Statements
 
@@ -23,20 +23,20 @@ chmod 600 ~/.config/aoc/session.env
 ## Daily Workflow
 
 ```bash
-# Fetch today's (Dec 1–25 EST) input, puzzle statement, and blank Day Template:
+# Fetch today's (Dec 1–25 EST) input, puzzle statement, and blank Part 1 Day Template:
 cargo run --bin fetch
 
 # Or target a specific day:
 cargo run --bin fetch -- 1
 
-# After solving Part 1, pull Part 2 into puzzles/day01.md without touching your Rust code:
+# Run Part 1 on your personal input:
+cargo run --bin day01_part1
+
+# After submitting Part 1, pull Part 2 into puzzles/day01.md and generate src/bin/day01_part2.rs:
 cargo run --bin fetch -- 1 --refresh
 
-# Run unit tests (paste the example input into EXAMPLE first):
-cargo test --bin day01
-
-# Run on your personal input:
-cargo run --bin day01
+# Run Part 2 on your personal input:
+cargo run --bin day01_part2
 ```
 
 ## Daily Automation
