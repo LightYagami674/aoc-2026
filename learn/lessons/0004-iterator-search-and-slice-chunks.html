@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lesson 0004 · Short-Circuiting Iterators &amp; Slice Grouping</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Lesson 0004 · Pure-std Rust</p>
+    <h1>Short-Circuiting Iterators (<code>.all</code>, <code>.find</code>) &amp; Slice Grouping</h1>
+    <p>How to replace mutable boolean flags and manual index loops with inclusive ranges (<code>1..=n</code>), short-circuiting iterator search, and slice windowing methods.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. Short-Circuiting Search: <code>.all()</code>, <code>.any()</code> &amp; <code>.find()</code></h2>
+      <p>
+        In imperative languages, validating every element or searching for the first valid candidate usually means writing a <code>for</code> loop with a mutable flag and an early <code>break</code>.
+        In Rust, <a href="https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.all"><code>.all()</code></a>, <a href="https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.any"><code>.any()</code></a>, and <a href="https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.find"><code>.find()</code></a> express that intent directly and <strong>short-circuit</strong> on the very first decisive element.
+      </p>
+      <p>
+        When searching numeric candidates, pair them with an <a href="https://doc.rust-lang.org/std/ops/struct.RangeInclusive.html">inclusive range</a> (<code>1..=max</code>, which includes <code>max</code>) instead of the half-open <code>1..max</code>.
+      </p>
+
+<pre><code>// Toy example: validating espresso shot timings (seconds) &amp; choosing crate sizes
+let shots: &amp;[u32] = &amp;[27, 29, 28, 31];
+
+let all_in_range = shots.iter().all(|&amp;t| (25..=32).contains(&amp;t)); // true
+let any_slow = shots.iter().any(|&amp;t| t &gt; 30); // true (stops at 31)
+
+// Notice &amp;&amp;t: .iter() yields &amp;u32, and .find() borrows that item as &amp;&amp;u32
+let first_slow: Option&lt;&amp;u32&gt; = shots.iter().find(|&amp;&amp;t| t &gt; 30); // Some(&amp;31)
+
+// Inclusive range 1..=6 yields usize values, so .find() passes &amp;usize
+let min_crate_size: Option&lt;usize&gt; = (1..=6).find(|&amp;cap| cap * 4 &gt;= 18); // Some(5)</code></pre>
+
+      <div class="callout">
+        <strong>Why <code>.find()</code> needs <code>|&amp;&amp;t|</code> while <code>.all()</code> uses <code>|&amp;t|</code>:</strong>
+        <code>.all()</code> and <code>.any()</code> pass each iterator item by value to the predicate, so iterating over <code>&amp;[u32]</code> gives <code>&amp;u32</code>.
+        <code>.find()</code> only peeks at each item via <code>&amp;Self::Item</code> so it can return the original item inside <code>Some(item)</code>—giving <code>&amp;&amp;u32</code> on <code>slice.iter()</code>, or <code>&amp;usize</code> on <code>1..=6</code>.
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Slice Grouping &amp; Striding: <code>.chunks()</code>, <code>.windows()</code> &amp; <code>.step_by()</code></h2>
+      <p>
+        Instead of slicing by manual index arithmetic (<code>&amp;data[i..i + k]</code>), Rust slices expose built-in iterators for grouping contiguous elements:
+      </p>
+      <ul>
+        <li><a href="https://doc.rust-lang.org/std/primitive.slice.html#method.chunks"><code>.chunks(k)</code></a> yields non-overlapping <code>&amp;[T]</code> slices of length <code>k</code> (the final chunk may be shorter; use <a href="https://doc.rust-lang.org/std/primitive.slice.html#method.chunks_exact"><code>.chunks_exact(k)</code></a> to require exact multiples).</li>
+        <li><a href="https://doc.rust-lang.org/std/primitive.slice.html#method.windows"><code>.windows(k)</code></a> yields overlapping <code>&amp;[T]</code> slices sliding one element at a time (yielding zero items if <code>k &gt; slice.len()</code>).</li>
+        <li><a href="https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.step_by"><code>.step_by(k)</code></a> is an iterator adapter that yields every <code>k</code>-th element starting from the first.</li>
+      </ul>
+
+<pre><code>// Toy example: analyzing hourly temperature readings (Celsius)
+let temps = [18, 20, 23, 21, 24];
+
+// Overlapping pairs: [18, 20], [20, 23], [23, 21], [21, 24]
+let has_sharp_rise = temps.windows(2).any(|w| w[1] - w[0] &gt;= 3); // true
+
+// Non-overlapping batches of 2: [18, 20], [23, 21], [24]
+let batch_peaks: Vec&lt;i32&gt; = temps
+    .chunks(2)
+    .filter_map(|batch| batch.iter().max().copied())
+    .collect(); // vec![20, 23, 24]
+
+// Every 2nd reading starting at index 0: 18, 23, 24
+let sampled: Vec&lt;i32&gt; = temps.iter().copied().step_by(2).collect();</code></pre>
+
+      <p>
+        Notice <a href="https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.copied"><code>.copied()</code></a>: when an iterator yields <code>&amp;T</code> for a <code>Copy</code> type like <code>i32</code> or <code>u8</code>, <code>.copied()</code> turns it into owned <code>T</code> values cleanly without cloning heap data.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Retrieval Check (Test Your Mental Model)</h2>
+
+      <div class="quiz" data-answer="1" data-explanation="slice.iter() yields &amp;T items, and Iterator::find borrows each item as &amp;Self::Item before returning Some(item).">
+        <p><strong>Q1.</strong> Why does <code>slice.iter().find(|&amp;&amp;x| x &gt; 10)</code> use two ampersands (<code>&amp;&amp;x</code>)?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Slices store double pointers inside contiguous arrays</button>
+          <button class="quiz-option" type="button">Iter yields a reference which find borrows</button>
+          <button class="quiz-option" type="button">Rust clones elements twice during linear search</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="2" data-explanation="slice::chunks(k) splits into non-overlapping slices and yields the leftover tail as a shorter final chunk.">
+        <p><strong>Q2.</strong> What happens when <code>nums.chunks(3)</code> runs on a 5-element slice?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">It panics unless the length divides evenly</button>
+          <button class="quiz-option" type="button">It drops the remaining two trailing items</button>
+          <button class="quiz-option" type="button">It yields a shorter final slice chunk</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="0" data-explanation="Iterator::all short-circuits as soon as the predicate returns false, skipping any remaining elements.">
+        <p><strong>Q3.</strong> When <code>items.iter().all(pred)</code> sees <code>false</code> on the second element, what does it do?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">It stops immediately and returns false</button>
+          <button class="quiz-option" type="button">It checks every item before returning</button>
+          <button class="quiz-option" type="button">It returns None wrapped in Option</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Recommended Primary Reading</h2>
+      <p>
+        Read <a href="https://doc.rust-lang.org/book/ch13-02-iterators.html">The Rust Programming Language, Ch. 13.2: Processing a Series of Items with Iterators</a> (about 8 minutes), and keep the <a href="https://doc.rust-lang.org/std/iter/trait.Iterator.html"><code>std::iter::Iterator</code></a> and <a href="https://doc.rust-lang.org/std/primitive.slice.html"><code>slice</code></a> API pages bookmarked for method signatures.
+      </p>
+    </section>
+
+    <nav class="related">
+      <strong>Keep handy:</strong>
+      <a href="../reference/iterator-search-and-chunks.html">Reference Sheet: Iterator Search &amp; Slice Grouping</a> ·
+      <a href="./0003-slices-indexing-and-hashset.html">Previous: Lesson 0003</a> ·
+      <a href="./0002-chars-enums-and-match.html">Lesson 0002</a> ·
+      <a href="./0001-parsing-lines-and-entry-api.html">Lesson 0001</a>
+    </nav>
+  </main>
+
+  <footer>
+    Stuck on a borrow error in a closure or wondering which iterator adapter fits best? Ask follow-up questions anytime — your agent is your Rust tutor.
+  </footer>
+</body>
+</html>

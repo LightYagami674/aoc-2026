@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reference · Iterator Search &amp; Slice Grouping</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Reference Sheet · Pure-std Rust</p>
+    <h1>Short-Circuiting Iterators &amp; Slice Grouping</h1>
+    <p>Printable summary of <a href="https://doc.rust-lang.org/std/iter/trait.Iterator.html"><code>Iterator</code></a> search combinators and <a href="https://doc.rust-lang.org/std/primitive.slice.html"><code>slice</code></a> grouping methods.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Short-Circuiting Search &amp; Inclusive Ranges</h2>
+<pre><code>// Inclusive vs half-open ranges
+for n in 1..5  { /* 1, 2, 3, 4 */ }
+for n in 1..=5 { /* 1, 2, 3, 4, 5 */ }
+
+let nums = [4, 7, 10, 13];
+
+// .all(), .any(), and .position() pass Self::Item directly (&amp;i32 on .iter())
+let all_positive: bool  = nums.iter().all(|&amp;x| x &gt; 0);
+let has_even: bool      = nums.iter().any(|&amp;x| x % 2 == 0);
+let first_idx: Option&lt;usize&gt; = nums.iter().position(|&amp;x| x &gt;= 10);
+
+// .find() borrows Self::Item (&amp;&amp;i32 on .iter(), &amp;usize on 1..=n)
+let first_big: Option&lt;&amp;i32&gt;  = nums.iter().find(|&amp;&amp;x| x &gt;= 10);
+let first_fit: Option&lt;usize&gt; = (1..=10).find(|&amp;k| k * 3 &gt;= 20);</code></pre>
+    </section>
+
+    <section>
+      <h2>Slice Grouping &amp; Iterator Striding</h2>
+<pre><code>let items = [10, 20, 30, 40, 50];
+
+// Non-overlapping groups of size k (last slice may have len &lt; k)
+for chunk in items.chunks(2) { /* [10, 20], [30, 40], [50] */ }
+
+// Non-overlapping exact groups (check .remainder() for leftovers)
+let exact = items.chunks_exact(2);
+let tail: &amp;[i32] = exact.remainder(); // &amp;[50]
+
+// Overlapping sliding windows of size k (panics only if k == 0)
+for win in items.windows(3) { /* [10,20,30], [20,30,40], [30,40,50] */ }
+
+// Sample every k-th item from any iterator (k must be &gt; 0)
+let every_other: Vec&lt;i32&gt; = items.iter().copied().step_by(2).collect(); // [10, 30, 50]</code></pre>
+    </section>
+
+    <nav class="related">
+      <strong>Source Lesson:</strong> <a href="../lessons/0004-iterator-search-and-slice-chunks.html">Lesson 0004 · Short-Circuiting Iterators &amp; Slice Grouping</a> ·
+      <a href="./slices-and-hashset.html">Slices &amp; HashSet</a> ·
+      <a href="./chars-enums-and-match.html">Chars, Enums &amp; Modulo</a> ·
+      <a href="./str-parsing-and-hashmap.html">HashMap &amp; Parsing</a>
+    </nav>
+  </main>
+</body>
+</html>
