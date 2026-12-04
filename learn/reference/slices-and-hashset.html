@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reference · Byte Slices, Indexing &amp; HashSet</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Reference Sheet · Pure-std Rust</p>
+    <h1>Byte Slices, Safe Indexing &amp; <code>HashSet</code></h1>
+    <p>Printable summary of <a href="https://doc.rust-lang.org/std/primitive.slice.html">slice</a> indexing, <a href="https://doc.rust-lang.org/std/primitive.str.html#method.as_bytes"><code>str::as_bytes</code></a>, and <a href="https://doc.rust-lang.org/std/collections/struct.HashSet.html"><code>std::collections::HashSet</code></a> patterns.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Byte Slices (<code>&amp;[u8]</code>) &amp; Safe <code>usize</code> Indexing</h2>
+<pre><code>// Zero-copy 2D byte table from ASCII lines
+let table: Vec&lt;&amp;[u8]&gt; = text.lines().map(str::as_bytes).collect();
+
+// Direct indexing requires usize (panics if out of bounds)
+let byte: u8 = table[r][c];
+let matches = byte == b'B'; // compare u8 against byte literal
+
+// Bounds-safe lookup returning Option&lt;u8&gt;
+let maybe: Option&lt;u8&gt; = table.get(r).and_then(|row| row.get(c)).copied();
+
+// Safe decrement on usize (returns None instead of underflowing at 0)
+let prev_r: Option&lt;usize&gt; = r.checked_sub(1);
+
+// Dimensions and ranges
+let height: usize = table.len();
+let width: usize = table.first().map_or(0, |row| row.len());
+for i in 0..height { /* half-open range 0..height */ }</code></pre>
+    </section>
+
+    <section>
+      <h2><code>HashSet&lt;T&gt;</code> &amp; Tuple Keys</h2>
+<pre><code>use std::collections::HashSet;
+
+let mut seen: HashSet&lt;(usize, usize)&gt; = HashSet::new();
+
+// Collect (row, col) pairs using .enumerate()
+for (r, line) in text.lines().enumerate() {
+    for (c, b) in line.bytes().enumerate() {
+        if b == b'_' {
+            seen.insert((r, c)); // returns bool (true if newly inserted)
+        }
+    }
+}
+
+// Membership check borrows the key with &amp;
+if seen.contains(&amp;(1, 2)) { /* ... */ }
+
+// Iterate pairs without consuming the set
+for &amp;(r, c) in &amp;seen { /* r: usize, c: usize */ }
+
+let count: usize = seen.len();</code></pre>
+    </section>
+
+    <nav class="related">
+      <strong>Source Lesson:</strong> <a href="../lessons/0003-slices-indexing-and-hashset.html">Lesson 0003 · Byte Slices, Safe Indexing &amp; HashSet</a> ·
+      <a href="./str-parsing-and-hashmap.html">HashMap &amp; Parsing</a> ·
+      <a href="./chars-enums-and-match.html">Chars, Enums &amp; Modulo</a>
+    </nav>
+  </main>
+</body>
+</html>
