@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reference · Data-Carrying Enums &amp; String Affixes</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Reference Sheet · Pure-std Rust</p>
+    <h1>Data-Carrying <code>enum</code>s, Affix Slicing &amp; Formatting</h1>
+    <p>Printable summary of <a href="https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html">data-carrying <code>enum</code>s</a>, zero-copy <a href="https://doc.rust-lang.org/std/primitive.str.html"><code>str</code></a> affix methods, and <a href="https://doc.rust-lang.org/std/fmt/index.html"><code>std::fmt</code></a> specifiers.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Data-Carrying <code>enum</code> &amp; Destructuring</h2>
+<pre><code>#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Command {
+    Reset,                       // unit variant
+    Step(i32),                   // tuple variant
+    Range { lo: u32, hi: u32 },  // struct variant
+}
+
+// Exhaustive destructuring with match
+let label = match cmd {
+    Command::Reset =&gt; String::from("reset"),
+    Command::Step(n) =&gt; format!("step {n}"),
+    Command::Range { lo, hi } =&gt; format!("{lo}..={hi}"),
+};
+
+// Single-variant check with if let
+if let Command::Step(n) = cmd {
+    println!("Stepping by {n}");
+}</code></pre>
+    </section>
+
+    <section>
+      <h2>Zero-Copy Affix Slicing, <code>replace</code> &amp; Radix <code>format!</code></h2>
+<pre><code>// Strip outer delimiters without allocating (returns Option&lt;&amp;str&gt;)
+let body = "(key=42)".strip_prefix('(').and_then(|s| s.strip_suffix(')')); // Some("key=42")
+
+// Split on the first occurrence only (returns Option&lt;(&amp;str, &amp;str)&gt;)
+let pair = "key=a=b".split_once('='); // Some(("key", "a=b"))
+
+// Allocate a new String with all matches replaced
+let normalized = "2026-12-05".replace('-', "/"); // "2026/12/05"
+
+// Radix formatting with std::fmt (works on all integer primitives)
+let n: u32 = 42;
+let bin = format!("{n:b}"); // "101010"
+let oct = format!("{n:o}"); // "52"
+let hex = format!("{n:x}"); // "2a"</code></pre>
+    </section>
+
+    <nav class="related">
+      <strong>Source Lesson:</strong> <a href="../lessons/0005-data-enums-and-str-slicing.html">Lesson 0005 · Data-Carrying Enums &amp; String Affix Slicing</a> ·
+      <a href="./iterator-search-and-chunks.html">Iterators &amp; Chunks</a> ·
+      <a href="./slices-and-hashset.html">Slices &amp; HashSet</a> ·
+      <a href="./chars-enums-and-match.html">Chars, Enums &amp; Modulo</a> ·
+      <a href="./str-parsing-and-hashmap.html">HashMap &amp; Parsing</a>
+    </nav>
+  </main>
+</body>
+</html>

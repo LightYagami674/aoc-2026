@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lesson 0005 · Data-Carrying Enums &amp; String Affix Slicing</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Lesson 0005 · Pure-std Rust</p>
+    <h1>Data-Carrying <code>enum</code>s, Affix Slicing &amp; Radix Formatting</h1>
+    <p>How to attach payloads to <code>enum</code> variants, unwrap delimited tokens with zero-copy <code>&amp;str</code> methods, and format values across bases with <code>format!</code>.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. Data-Carrying <code>enum</code> Variants &amp; <code>if let</code></h2>
+      <p>
+        In <a href="./0002-chars-enums-and-match.html">Lesson 0002</a>, you modeled fixed labels with fieldless <code>enum</code>s.
+        In Rust, <a href="https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html">enum variants can carry different types and amounts of data</a>—making one type represent an entire tagged union of commands or events without inheritance or nullable fields.
+      </p>
+      <p>
+        When every variant's fields are <code>Copy</code> (such as integers or <code>char</code>s), deriving <code>Copy</code> lets the whole enum pass by value cleanly.
+        Inside <a href="https://doc.rust-lang.org/book/ch06-02-match.html"><code>match</code></a>, you destructure each variant's payload right in the pattern; when you only care about a single variant, <a href="https://doc.rust-lang.org/book/ch06-03-if-let.html"><code>if let</code></a> avoids boilerplate.
+      </p>
+
+<pre><code>// Toy example: modeling commands for a podcast audio player
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PlayerAction {
+    Pause,
+    SeekSecs(i32),
+    SetSpeed(u8),
+    SwapTrack { from: u16, to: u16 },
+}
+
+impl PlayerAction {
+    fn describe(self) -&gt; String {
+        match self {
+            Self::Pause =&gt; String::from("paused"),
+            Self::SeekSecs(delta) =&gt; format!("seek {delta:+}s"),
+            Self::SetSpeed(rate) =&gt; format!("{rate}x speed"),
+            Self::SwapTrack { from, to } =&gt; format!("swap #{from} with #{to}"),
+        }
+    }
+}
+
+let cmd = PlayerAction::SeekSecs(-15);
+if let PlayerAction::SeekSecs(secs) = cmd {
+    println!("Jumped {secs} seconds");
+}</code></pre>
+
+      <div class="callout">
+        <strong>Why <code>enum</code> beats a struct full of <code>Option</code>s:</strong>
+        A struct with optional fields lets impossible combinations compile (like <code>Pause</code> with a speed).
+        A data-carrying <code>enum</code> makes invalid states unrepresentable and forces every caller to handle every variant.
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Zero-Copy Affix Slicing &amp; Radix Formatting</h2>
+      <p>
+        When parsing small structured tokens, reaching for regex or <code>.split().collect::&lt;Vec&lt;_&gt;&gt;()</code> allocates unnecessarily.
+        Instead, <a href="https://doc.rust-lang.org/std/primitive.str.html"><code>str</code></a> provides <code>Option</code>-returning methods that borrow straight into the input slice:
+      </p>
+      <ul>
+        <li><a href="https://doc.rust-lang.org/std/primitive.str.html#method.strip_prefix"><code>.strip_prefix(pat)</code></a> and <a href="https://doc.rust-lang.org/std/primitive.str.html#method.strip_suffix"><code>.strip_suffix(pat)</code></a> remove a leading or trailing pattern and return <code>Option&lt;&amp;str&gt;</code>—ideal for chaining with <code>?</code> or <code>.and_then()</code>.</li>
+        <li><a href="https://doc.rust-lang.org/std/primitive.str.html#method.split_once"><code>.split_once(delim)</code></a> splits on the <em>first</em> match only, returning <code>Option&lt;(&amp;str, &amp;str)&gt;</code>.</li>
+        <li><a href="https://doc.rust-lang.org/std/primitive.str.html#method.replace"><code>.replace(from, to)</code></a> allocates a new <code>String</code> with all non-overlapping matches replaced.</li>
+      </ul>
+
+<pre><code>// Toy example: parsing tagged library shelf tokens like "&lt;shelf:B-12&gt;"
+fn parse_shelf_tag(token: &amp;str) -&gt; Option&lt;(&amp;str, u32)&gt; {
+    let inner = token.strip_prefix('&lt;')?
+        .strip_suffix('&gt;')?;
+    let (wing, bay_str) = inner.split_once(':')?;
+    let clean_bay = bay_str.replace('-', "");
+    let bay = clean_bay.parse::&lt;u32&gt;().ok()?;
+    Some((wing, bay))
+}
+
+// Formatting integers into binary, octal, and hex via std::fmt traits
+let mode: u16 = 493;
+let perm_oct = format!("{mode:o}");   // "755"
+let perm_bin = format!("{mode:b}");   // "111101101"
+let hex_tag  = format!("{mode:04x}"); // "01ed"</code></pre>
+
+      <p>
+        Note that <a href="https://doc.rust-lang.org/std/fmt/index.html"><code>format!</code></a> specifiers such as <code>{:b}</code> (binary), <code>{:o}</code> (octal), and <code>{:x}</code> (lowercase hex) work on any integer type without writing manual division loops.
+        Combined with <code>.parse()</code> and <code>?</code> inside a helper returning <code>Option&lt;T&gt;</code>, you get concise, panic-free parsers.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Retrieval Check (Test Your Mental Model)</h2>
+
+      <div class="quiz" data-answer="2" data-explanation="Deriving Copy requires every field in every variant to be Copy, so matching on the enum copies values instead of moving them.">
+        <p><strong>Q1.</strong> Suppose <code>enum TrackEvent { Stop, Seek(i32) }</code> derives <code>Copy</code>. Why can you match on <code>event</code> and still use <code>event</code> afterward?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Match blocks allocate fresh copies on heap</button>
+          <button class="quiz-option" type="button">Enums disable move semantics inside match arms</button>
+          <button class="quiz-option" type="button">Every field inside the enum implements Copy</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="0" data-explanation="Both strip_prefix and strip_suffix return Option&lt;&amp;str&gt; slices borrowing directly from the input string.">
+        <p><strong>Q2.</strong> What does <code>"(vol:80)".strip_prefix('(').and_then(|s| s.strip_suffix(')'))</code> evaluate to?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Some("vol:80") as a borrowed string slice</button>
+          <button class="quiz-option" type="button">Ok("vol:80") as a newly allocated String</button>
+          <button class="quiz-option" type="button">None because strip_suffix returns owned strings</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="1" data-explanation="str::split_once splits only at the first occurrence of the delimiter and returns Option&lt;(&amp;str, &amp;str)&gt;.">
+        <p><strong>Q3.</strong> What does <code>"a-b-c".split_once('-')</code> return in Rust's <code>std</code>?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Three borrowed slices inside a heap Vec</button>
+          <button class="quiz-option" type="button">Some pair holding "a" and remaining "b-c"</button>
+          <button class="quiz-option" type="button">None unless the delimiter appears only once</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Recommended Primary Reading</h2>
+      <p>
+        Read <a href="https://doc.rust-lang.org/book/ch06-01-defining-an-enum.html">The Rust Programming Language, Ch. 6.1: Defining an Enum</a> and <a href="https://doc.rust-lang.org/book/ch06-03-if-let.html">Ch. 6.3: Concise Control Flow with <code>if let</code></a> (about 8 minutes total), and keep the <a href="https://doc.rust-lang.org/std/fmt/index.html"><code>std::fmt</code></a> formatting syntax page handy.
+      </p>
+    </section>
+
+    <nav class="related">
+      <strong>Keep handy:</strong>
+      <a href="../reference/data-enums-and-str-slicing.html">Reference Sheet: Data Enums &amp; String Affixes</a> ·
+      <a href="./0004-iterator-search-and-slice-chunks.html">Previous: Lesson 0004</a> ·
+      <a href="./0003-slices-indexing-and-hashset.html">Lesson 0003</a> ·
+      <a href="./0002-chars-enums-and-match.html">Lesson 0002</a> ·
+      <a href="./0001-parsing-lines-and-entry-api.html">Lesson 0001</a>
+    </nav>
+  </main>
+
+  <footer>
+    Not sure why a <code>match</code> arm moves a String out of an enum, or how to borrow with <code>ref</code>? Ask follow-up questions anytime — your agent is your Rust tutor.
+  </footer>
+</body>
+</html>
