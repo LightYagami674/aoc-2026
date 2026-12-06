@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lesson 0006 · VecDeque, while let &amp; Collection Maps</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Lesson 0006 · Pure-std Rust</p>
+    <h1>Double-Ended Queues (<code>VecDeque</code>), <code>while let</code> &amp; Map Collections</h1>
+    <p>How to drain queues in <em>O</em>(1) time without shifting memory, build <code>HashMap&lt;K, Vec&lt;V&gt;&gt;</code> tables cleanly with <code>or_default()</code>, and iterate lookup results without borrow headaches.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. <code>VecDeque</code> &amp; <code>while let</code> Loops</h2>
+      <p>
+        A <code>Vec&lt;T&gt;</code> is a stack: pushing and popping at the back is <em>O</em>(1), but calling <code>.remove(0)</code> shifts every remaining element left in <em>O</em>(<em>n</em>) time.
+        When you need FIFO or double-ended behavior, <a href="https://doc.rust-lang.org/std/collections/struct.VecDeque.html"><code>std::collections::VecDeque&lt;T&gt;</code></a> stores items in a growable ring buffer so <a href="https://doc.rust-lang.org/std/collections/struct.VecDeque.html#method.push_back"><code>push_back</code></a>, <a href="https://doc.rust-lang.org/std/collections/struct.VecDeque.html#method.pop_front"><code>pop_front</code></a>, <a href="https://doc.rust-lang.org/std/collections/struct.VecDeque.html#method.push_front"><code>push_front</code></a>, and <a href="https://doc.rust-lang.org/std/collections/struct.VecDeque.html#method.pop_back"><code>pop_back</code></a> are all amortized <em>O</em>(1).
+      </p>
+      <p>
+        In <a href="./0005-data-enums-and-str-slicing.html">Lesson 0005</a>, you used <code>if let</code> for a single pattern check.
+        Its loop counterpart, <a href="https://doc.rust-lang.org/rust-by-example/flow_control/while_let.html"><code>while let</code></a>, keeps running as long as the pattern matches—making queue-draining loops concise and free of manual <code>is_empty()</code> checks or <code>.unwrap()</code> calls.
+      </p>
+
+<pre><code>use std::collections::VecDeque;
+
+// Toy example: a print-shop spooler with normal and rush jobs
+let mut spooler = VecDeque::from(["invoice.pdf", "poster.png"]);
+spooler.push_back("manual.pdf");   // regular job goes to back
+spooler.push_front("badge.pdf");   // rush job jumps to front
+
+let mut printed = 0usize;
+while let Some(doc) = spooler.pop_front() {
+    printed += 1;
+    println!("#{printed}: printing {doc}");
+    if doc == "poster.png" {
+        spooler.push_back("poster_receipt.pdf");
+    }
+}</code></pre>
+
+      <div class="callout">
+        <strong>Why <code>while let Some(x) = q.pop_front()</code> beats <code>while !q.is_empty()</code>:</strong>
+        Checking <code>!q.is_empty()</code> followed by <code>q.pop_front().unwrap()</code> relies on a runtime assertion that the compiler cannot prove.
+        <code>while let</code> binds the unwrapped value directly when present and exits cleanly the moment <code>pop_front()</code> returns <code>None</code>.
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Collection Maps: <code>or_default()</code> &amp; Borrow-Safe Reads</h2>
+      <p>
+        In <a href="./0001-parsing-lines-and-entry-api.html">Lesson 0001</a>, you used <code>.entry(k).or_insert(0)</code> to tally counters.
+        When the value type is a collection like <code>Vec&lt;V&gt;</code> or <code>HashSet&lt;V&gt;</code>, <a href="https://doc.rust-lang.org/std/collections/hash_map/enum.Entry.html#method.or_default"><code>.entry(k).or_default()</code></a> inserts an empty collection using its <a href="https://doc.rust-lang.org/std/default/trait.Default.html"><code>Default</code></a> implementation—only allocating when the key is new.
+      </p>
+      <p>
+        Reading back from a <code>HashMap&lt;K, Vec&lt;V&gt;&gt;</code> often trips newcomers up because <code>map.get(&amp;k)</code> returns <code>Option&lt;&amp;Vec&lt;V&gt;&gt;</code>, not an empty list when absent.
+        You can iterate absent and present keys uniformly without allocating an empty <code>Vec</code> by chaining <a href="https://doc.rust-lang.org/std/option/enum.Option.html#method.into_iter"><code>.into_iter()</code></a> and <a href="https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.flatten"><code>.flatten()</code></a>—and adding <code>.copied()</code> when <code>V: Copy</code> so the items are owned values rather than references borrowing the map.
+      </p>
+
+<pre><code>use std::collections::HashMap;
+
+// Toy example: indexing podcast episode IDs by topic tag
+let rows = ["rust:101,104", "audio:102", "rust:109"];
+let mut by_tag: HashMap&lt;&amp;str, Vec&lt;u32&gt;&gt; = HashMap::new();
+
+for row in rows {
+    if let Some((tag, ids)) = row.split_once(':') {
+        let bucket = by_tag.entry(tag).or_default();
+        bucket.extend(ids.split(',').filter_map(|s| s.parse::&lt;u32&gt;().ok()));
+    }
+}
+
+// Lookup missing or present tags identically without allocating:
+let rust_eps: Vec&lt;u32&gt; = by_tag.get("rust").into_iter().flatten().copied().collect();
+let missing: Vec&lt;u32&gt; = by_tag.get("jazz").into_iter().flatten().copied().collect();
+// rust_eps == [101, 104, 109], missing == []</code></pre>
+
+      <p>
+        Alternatively, <code>by_tag.get(tag).map(Vec::as_slice).unwrap_or(&amp;[])</code> turns <code>Option&lt;&amp;Vec&lt;V&gt;&gt;</code> into a borrowed <code>&amp;[V]</code> slice—handy whenever you want to inspect <code>.len()</code> or index elements without allocating.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Retrieval Check (Test Your Mental Model)</h2>
+
+      <div class="quiz" data-answer="1" data-explanation="VecDeque uses a ring buffer with head and tail indices, so popping from the front is O(1) without shifting remaining elements.">
+        <p><strong>Q1.</strong> Why is <code>VecDeque::pop_front()</code> preferred over <code>Vec::remove(0)</code> when draining a large queue?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">VecDeque splits elements across many heap blocks</button>
+          <button class="quiz-option" type="button">VecDeque pops front items without shifting memory</button>
+          <button class="quiz-option" type="button">VecDeque clones elements instead of moving values</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="2" data-explanation="while let matches Some(job) on each iteration and terminates the loop cleanly as soon as pop_front() returns None.">
+        <p><strong>Q2.</strong> What does <code>while let Some(job) = spooler.pop_front()</code> do when <code>spooler</code> becomes empty?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">It waits until a fresh item arrives</button>
+          <button class="quiz-option" type="button">It panics if the queue holds nothing</button>
+          <button class="quiz-option" type="button">It exits cleanly once pop gives None</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="0" data-explanation="Option::into_iter() yields 0 or 1 &amp;Vec&lt;u32&gt;, flatten() turns that into &amp;u32 items, and copied() yields owned u32 values (or nothing if missing).">
+        <p><strong>Q3.</strong> Suppose <code>tags: HashMap&lt;&amp;str, Vec&lt;u32&gt;&gt;</code>. What does <code>tags.get("jazz").into_iter().flatten().copied()</code> yield?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Owned u32 values or an empty iterator</button>
+          <button class="quiz-option" type="button">Shared u32 slices or a lookup panic</button>
+          <button class="quiz-option" type="button">Nested Option items or a cloned Vec</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Recommended Primary Reading</h2>
+      <p>
+        Skim the <a href="https://doc.rust-lang.org/std/collections/struct.VecDeque.html"><code>std::collections::VecDeque</code> docs</a> (5 minutes) and <a href="https://doc.rust-lang.org/book/ch18-01-all-the-places-patterns-can-be-used.html">The Rust Programming Language, Ch. 18.1: All the Places Patterns Can Be Used</a> (specifically the <code>while let</code> section) to see how pattern matching unifies conditionals and loops.
+      </p>
+    </section>
+
+    <nav class="related">
+      <strong>Keep handy:</strong>
+      <a href="../reference/vecdeque-and-map-collections.html">Reference Sheet: VecDeque, while let &amp; Map Collections</a> ·
+      <a href="./0005-data-enums-and-str-slicing.html">Previous: Lesson 0005</a> ·
+      <a href="./0004-iterator-search-and-slice-chunks.html">Lesson 0004</a> ·
+      <a href="./0003-slices-indexing-and-hashset.html">Lesson 0003</a> ·
+      <a href="./0002-chars-enums-and-match.html">Lesson 0002</a> ·
+      <a href="./0001-parsing-lines-and-entry-api.html">Lesson 0001</a>
+    </nav>
+  </main>
+
+  <footer>
+    Running into a borrow-checker conflict while mutating a <code>HashMap</code> or <code>VecDeque</code> inside a loop? Ask follow-up questions anytime — your agent is your Rust tutor.
+  </footer>
+</body>
+</html>

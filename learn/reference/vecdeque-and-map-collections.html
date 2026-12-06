@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reference · VecDeque, while let &amp; Collection Maps</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Reference Sheet · Pure-std Rust</p>
+    <h1><code>VecDeque</code>, <code>while let</code> &amp; Collection Maps</h1>
+    <p>Printable summary of <a href="https://doc.rust-lang.org/std/collections/struct.VecDeque.html"><code>std::collections::VecDeque</code></a>, <a href="https://doc.rust-lang.org/rust-by-example/flow_control/while_let.html"><code>while let</code></a> loops, and <a href="https://doc.rust-lang.org/std/collections/hash_map/enum.Entry.html#method.or_default"><code>HashMap::entry().or_default()</code></a> patterns.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2><code>VecDeque&lt;T&gt;</code> &amp; <code>while let</code> Queue Draining</h2>
+<pre><code>use std::collections::VecDeque;
+
+let mut q = VecDeque::new();
+q.push_back("first");    // O(1) append at back
+q.push_front("urgent");  // O(1) prepend at front
+let peek = q.front();    // Option&lt;&amp;&amp;str&gt; (non-removing)
+
+// Drain until empty without is_empty() or unwrap()
+while let Some(item) = q.pop_front() {
+    println!("handling {item}");
+}</code></pre>
+    </section>
+
+    <section>
+      <h2><code>HashMap&lt;K, Vec&lt;V&gt;&gt;</code> with <code>or_default()</code> &amp; Safe Lookups</h2>
+<pre><code>use std::collections::HashMap;
+
+let mut buckets: HashMap&lt;&amp;str, Vec&lt;u32&gt;&gt; = HashMap::new();
+
+// Insert an empty Vec only if key is missing, then append
+buckets.entry("inbox").or_default().push(42);
+buckets.entry("inbox").or_default().extend([7, 9]);
+
+// Borrow as &amp;[u32] (empty slice if key is absent; zero allocations)
+let slice: &amp;[u32] = buckets.get("missing").map(Vec::as_slice).unwrap_or(&amp;[]);
+
+// Iterate owned Copy values cleanly (yields nothing if key is absent)
+for id in buckets.get("inbox").into_iter().flatten().copied() {
+    println!("id={id}");
+}</code></pre>
+    </section>
+
+    <nav class="related">
+      <strong>Source Lesson:</strong> <a href="../lessons/0006-vecdeque-and-map-collections.html">Lesson 0006 · VecDeque, while let &amp; Collection Maps</a> ·
+      <a href="./data-enums-and-str-slicing.html">Data Enums &amp; String Affixes</a> ·
+      <a href="./iterator-search-and-chunks.html">Iterators &amp; Chunks</a> ·
+      <a href="./slices-and-hashset.html">Slices &amp; HashSet</a> ·
+      <a href="./chars-enums-and-match.html">Chars, Enums &amp; Modulo</a> ·
+      <a href="./str-parsing-and-hashmap.html">HashMap &amp; Parsing</a>
+    </nav>
+  </main>
+</body>
+</html>
