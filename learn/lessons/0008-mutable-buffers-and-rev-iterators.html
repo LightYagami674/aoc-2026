@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lesson 0008 · Mutable Byte Buffers, Aliasing &amp; Reverse Iterators</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Lesson 0008 · Pure-std Rust</p>
+    <h1>Mutable Byte Buffers (<code>Vec&lt;u8&gt;</code>), Aliasing &amp; <code>.rev()</code> Iterators</h1>
+    <p>How to edit ASCII text in a <code>Vec&lt;u8&gt;</code>, resolve E0502 self-borrow conflicts when extending a buffer, and walk or flip sequences with <code>DoubleEndedIterator</code> and <code>slice::reverse()</code>.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. Editable ASCII Buffers (<code>Vec&lt;u8&gt;</code>) &amp; the E0502 Self-Borrow Rule</h2>
+      <p>
+        In <a href="./0003-slices-indexing-and-hashset.html">Lesson 0003</a>, you used <code>&amp;[u8]</code> for fast read-only indexing on ASCII text.
+        When you need to <em>mutate</em> individual bytes or grow a buffer in place, keep the data as an owned <code>Vec&lt;u8&gt;</code> instead of a <code>String</code>—<code>String</code> forbids byte-index writes because arbitrary byte edits could break UTF-8 validity. Once editing finishes, <a href="https://doc.rust-lang.org/std/string/struct.String.html#method.from_utf8"><code>String::from_utf8(buf)</code></a> moves the <code>Vec&lt;u8&gt;</code> straight into an owned <code>String</code> with zero allocation (or <a href="https://doc.rust-lang.org/std/str/fn.from_utf8.html"><code>std::str::from_utf8(&amp;buf)</code></a> borrows it as <code>&amp;str</code>).
+      </p>
+      <p>
+        Growing a buffer from its own contents hits one of Rust's hallmark <a href="https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html#mutable-references">borrowing rules</a>: you cannot hold an immutable slice <code>&amp;frame[0..4]</code> while calling a <code>&amp;mut self</code> method like <a href="https://doc.rust-lang.org/std/vec/struct.Vec.html#method.extend_from_slice"><code>extend_from_slice</code></a>, because resizing the <code>Vec</code> could reallocate its heap buffer and dangle that slice (compiler error <code>E0502</code>).
+      </p>
+
+<pre><code>// Toy example: formatting a weather-station telemetry frame
+let mut frame: Vec&lt;u8&gt; = b"TEMP:22C;".to_vec();
+frame[5] = b'3'; // in-place ASCII byte edit: b"TEMP:32C;"
+
+// Compile error (E0502): immutable borrow `&amp;frame[0..4]` overlaps `&amp;mut frame`
+// frame.extend_from_slice(&amp;frame[0..4]);
+
+// Fix 1: copy a range inside the same Vec (requires T: Copy)
+frame.extend_from_within(0..4); // -&gt; b"TEMP:32C;TEMP"
+
+// Fix 2: stage transformed items into a small Vec so the read borrow ends first
+let tag: Vec&lt;u8&gt; = frame[0..4].iter().map(|b| b.to_ascii_lowercase()).collect();
+frame.extend_from_slice(&amp;tag);  // -&gt; b"TEMP:32C;TEMPtemp"
+
+let text = String::from_utf8(frame).expect("valid ASCII/UTF-8");</code></pre>
+
+      <div class="callout">
+        <strong>Why <a href="https://doc.rust-lang.org/std/vec/struct.Vec.html#method.extend_from_within"><code>.extend_from_within(start..end)</code></a> compiles when <code>&amp;v[start..end]</code> fails:</strong>
+        Passing a <code>Range</code> gives <code>Vec</code> plain <code>usize</code> bounds instead of a borrowed pointer. Internally, <code>Vec</code> reserves capacity for the new elements first, then copies the bytes inside a single <code>&amp;mut self</code> call—so reallocation can never invalidate a live reference.
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Lazy Reversal (<code>DoubleEndedIterator</code>) vs. <code>slice::reverse()</code></h2>
+      <p>
+        Iterators over contiguous ranges and slices implement <a href="https://doc.rust-lang.org/std/iter/trait.DoubleEndedIterator.html"><code>DoubleEndedIterator</code></a>, meaning they can pull items from the back as well as the front via <code>.next_back()</code>.
+        Calling <a href="https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.rev"><code>.rev()</code></a> wraps any <code>DoubleEndedIterator</code>—including <code>slice.iter()</code>, <code>(1..=n)</code>, and <code>s.bytes()</code>—to walk elements backward lazily in <em>O</em>(1) extra memory.
+      </p>
+      <p>
+        By contrast, <a href="https://doc.rust-lang.org/std/primitive.slice.html#method.reverse"><code>slice.reverse()</code></a> mutates a <code>&amp;mut [T]</code> in place and returns <code>()</code>. You can target just a subslice with <code>buf[a..b].reverse()</code> without touching surrounding elements.
+      </p>
+
+<pre><code>// Toy example: inspecting and adjusting track-day lap timings (seconds)
+let laps: [u16; 4] = [42, 39, 41, 38];
+
+// Lazy O(1) reverse read — no extra Vec allocated while iterating
+let newest_first: Vec&lt;u16&gt; = laps.iter().rev().copied().collect(); // [38, 41, 39, 42]
+
+// Inclusive ranges implement DoubleEndedIterator too
+let countdown: Vec&lt;u8&gt; = (1..=3).rev().collect(); // [3, 2, 1]
+
+// In-place reversal on a mutable subslice returns ()
+let mut editable = laps;
+editable[1..3].reverse(); // [42, 41, 39, 38]</code></pre>
+
+      <div class="callout">
+        <strong>Do not confuse <code>.rev()</code> with <code>.reverse()</code>:</strong>
+        <code>iter.rev()</code> is a lazy iterator adapter that leaves the original collection untouched; <code>slice.reverse()</code> mutates the slice in place and evaluates to <code>()</code>, so writing <code>let flipped = data.reverse();</code> binds unit <code>()</code>.
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Retrieval Check (Test Your Mental Model)</h2>
+
+      <div class="quiz" data-answer="2" data-explanation="Holding &buf[0..3] while calling extend_from_slice violates Rust's aliasing rule: Vec reallocation could invalidate that slice.">
+        <p><strong>Q1.</strong> Why does <code>buf.extend_from_slice(&amp;buf[0..3])</code> fail to compile in Rust?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Slices cannot reference bytes stored on the heap</button>
+          <button class="quiz-option" type="button">Vectors reject appending slices shorter than four bytes</button>
+          <button class="quiz-option" type="button">Immutable and mutable borrows cannot overlap during reallocation</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="0" data-explanation="slice::reverse() sorts/flips elements in place via &mut [T] and returns unit (), not a new Vec or iterator.">
+        <p><strong>Q2.</strong> What happens when you call <code>let out = slice.reverse();</code> on a <code>&amp;mut [u16]</code>?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">It mutates the slice and returns unit ()</button>
+          <button class="quiz-option" type="button">It allocates a reversed vector of u16 values</button>
+          <button class="quiz-option" type="button">It yields a lazy iterator over reversed items</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="1" data-explanation="String::from_utf8 takes ownership of the Vec<u8> and validates UTF-8 in place without copying the underlying bytes.">
+        <p><strong>Q3.</strong> What does <code>String::from_utf8(bytes)</code> do when given a valid ASCII <code>Vec&lt;u8&gt;</code>?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">It returns an Option borrowing the original vector</button>
+          <button class="quiz-option" type="button">It moves ownership into a String without copying</button>
+          <button class="quiz-option" type="button">It clones every byte into a static str</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Recommended Primary Reading</h2>
+      <p>
+        Read <a href="https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html">The Rust Programming Language, Ch. 4.2: References and Borrowing</a> (10 minutes) for why Rust forbids simultaneous mutable and immutable borrows, and skim <a href="https://doc.rust-lang.org/std/iter/trait.DoubleEndedIterator.html"><code>std::iter::DoubleEndedIterator</code></a> for reversible iteration methods.
+      </p>
+    </section>
+
+    <nav class="related">
+      <strong>Keep handy:</strong>
+      <a href="../reference/mutable-buffers-and-rev-iterators.html">Reference Sheet: Mutable Buffers &amp; Reverse Iterators</a> ·
+      <a href="./0007-slice-patterns-and-lifetimes.html">Previous: Lesson 0007</a> ·
+      <a href="./0006-vecdeque-and-map-collections.html">Lesson 0006</a> ·
+      <a href="./0005-data-enums-and-str-slicing.html">Lesson 0005</a> ·
+      <a href="./0004-iterator-search-and-slice-chunks.html">Lesson 0004</a> ·
+      <a href="./0003-slices-indexing-and-hashset.html">Lesson 0003</a> ·
+      <a href="./0002-chars-enums-and-match.html">Lesson 0002</a> ·
+      <a href="./0001-parsing-lines-and-entry-api.html">Lesson 0001</a>
+    </nav>
+  </main>
+
+  <footer>
+    Running into <code>cannot borrow as mutable because it is also borrowed as immutable</code>? Paste the compiler diagnostic and ask follow-up questions anytime — your agent is your Rust tutor.
+  </footer>
+</body>
+</html>

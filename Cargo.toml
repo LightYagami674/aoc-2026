@@ -3,3 +3,6 @@ name = "aoc-2026"
 version = "0.1.0"
 edition = "2024"
 description = "Advent of Code 2026 solutions in Rust with automated daily prep and learning"
+
+[dependencies]
+regex = "1.13.2"

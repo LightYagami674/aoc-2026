@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reference · Slice Patterns &amp; Lifetime Parameters</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Reference Sheet · Pure-std Rust</p>
+    <h1>Slice Pattern Matching &amp; Lifetimes (<code>&lt;'a&gt;</code>)</h1>
+    <p>Printable summary of <a href="https://doc.rust-lang.org/rust-by-example/flow_control/match/destructuring/destructure_slice.html">slice destructuring patterns</a> and <a href="https://doc.rust-lang.org/book/ch10-03-lifetime-syntax.html"><code>&lt;'a&gt;</code> lifetime annotations</a> on borrowed-data structs and enums.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Slice Pattern Matching (<code>&amp;[&amp;str]</code>)</h2>
+<pre><code>let words: Vec&lt;&amp;str&gt; = line.split_whitespace().collect();
+
+match words.as_slice() {
+    ["PING"] =&gt; { /* exact 1-word match */ }
+    ["SET", key, val] =&gt; { /* exact 3-word match, binds key &amp; val */ }
+    ["MOVE", from, "TO", to] =&gt; { /* literal + bound tokens */ }
+    ["TAGS", id, rest @ ..] =&gt; { /* rest has type &amp;[&amp;str] (0+ items) */ }
+    [_, middle @ .., last] =&gt; { /* at most one `..` per pattern */ }
+    _ =&gt; { /* fallback required for variable-length slices */ }
+}</code></pre>
+    </section>
+
+    <section>
+      <h2>Zero-Copy Data Types with <code>&lt;'a&gt;</code></h2>
+<pre><code>// `&amp;'a str` is Copy, so enums/structs holding only `&amp;'a str` + Copy types can derive Copy
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DeskEvent&lt;'a&gt; {
+    CheckIn(&amp;'a str),
+    Transfer { item: &amp;'a str, bin: u16 },
+}
+
+// Return lifetime `'a` ties the output value to the input buffer
+fn parse_event&lt;'a&gt;(line: &amp;'a str) -&gt; Option&lt;DeskEvent&lt;'a&gt;&gt; {
+    let words: Vec&lt;&amp;str&gt; = line.split_whitespace().collect();
+    match words.as_slice() {
+        ["IN", item] =&gt; Some(DeskEvent::CheckIn(item)),
+        ["BIN", item, num] =&gt; Some(DeskEvent::Transfer {
+            item,
+            bin: num.parse().ok()?,
+        }),
+        _ =&gt; None,
+    }
+}</code></pre>
+    </section>
+
+    <nav class="related">
+      <strong>Source Lesson:</strong> <a href="../lessons/0007-slice-patterns-and-lifetimes.html">Lesson 0007 · Slice Patterns &amp; Lifetimes</a> ·
+      <a href="./vecdeque-and-map-collections.html">VecDeque &amp; Map Collections</a> ·
+      <a href="./data-enums-and-str-slicing.html">Data Enums &amp; String Affixes</a> ·
+      <a href="./iterator-search-and-chunks.html">Iterators &amp; Chunks</a> ·
+      <a href="./slices-and-hashset.html">Slices &amp; HashSet</a> ·
+      <a href="./chars-enums-and-match.html">Chars, Enums &amp; Modulo</a> ·
+      <a href="./str-parsing-and-hashmap.html">HashMap &amp; Parsing</a>
+    </nav>
+  </main>
+</body>
+</html>

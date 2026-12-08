@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lesson 0007 · Slice Patterns &amp; Lifetimes in Data Types</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+  <script src="../assets/quiz.js" defer></script>
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Lesson 0007 · Pure-std Rust</p>
+    <h1>Slice Pattern Matching &amp; Lifetime Parameters (<code>&lt;'a&gt;</code>)</h1>
+    <p>How to dispatch multi-format lines cleanly using <code>match</code> on <code>&amp;[&amp;str]</code> slices, and how to store borrowed <code>&amp;'a str</code> slices inside zero-copy structs and enums.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>1. Slice Patterns: <code>match words.as_slice()</code></h2>
+      <p>
+        When a text stream mixes several line formats, checking <code>words.len() == 4 &amp;&amp; words[2] == "TO"</code> by hand is noisy and error-prone.
+        Instead, Rust lets you match directly against the length and contents of a slice using <a href="https://doc.rust-lang.org/rust-by-example/flow_control/match/destructuring/destructure_slice.html"><strong>slice patterns</strong></a>.
+      </p>
+      <p>
+        Split a line with <a href="https://doc.rust-lang.org/std/primitive.str.html#method.split_whitespace"><code>.split_whitespace()</code></a> into a <code>Vec&lt;&amp;str&gt;</code>, then call <a href="https://doc.rust-lang.org/std/vec/struct.Vec.html#method.as_slice"><code>.as_slice()</code></a> to view it as <code>&amp;[&amp;str]</code>. Inside <code>match</code>, you can mix literal strings, bound variables, wildcards (<code>_</code>), and a single rest subslice (<code>tail @ ..</code>).
+      </p>
+
+<pre><code>// Toy example: parsing library circulation desk log entries
+fn describe_log(line: &amp;str) -&gt; Option&lt;String&gt; {
+    let words: Vec&lt;&amp;str&gt; = line.split_whitespace().collect();
+
+    match words.as_slice() {
+        ["CLOSE"] =&gt; Some(String::from("desk closed")),
+        ["CHECKOUT", book, patron] =&gt; Some(format!("{patron} borrowed {book}")),
+        ["TRANSFER", from, "TO", to] =&gt; Some(format!("moved {from} -&gt; {to}")),
+        ["TAG", item, tags @ ..] =&gt; Some(format!("{item} tagged with {} labels", tags.len())),
+        _ =&gt; None,
+    }
+}</code></pre>
+
+      <div class="callout">
+        <strong>Why <code>.as_slice()</code> is required on <code>Vec&lt;T&gt;</code>:</strong>
+        Slice patterns like <code>[a, b]</code> and <code>[head, rest @ ..]</code> match against borrowed slice types (<code>&amp;[T]</code>) or fixed arrays, not heap-owning <code>Vec&lt;T&gt;</code> values. Calling <code>.as_slice()</code> creates a zero-cost <code>&amp;[T]</code> view—and because <code>words</code> is borrowed, every element inside the arm is already ready to use without indexing.
+      </div>
+    </section>
+
+    <section>
+      <h2>2. Storing <code>&amp;'a str</code> in Structs &amp; Enums</h2>
+      <p>
+        In <a href="./0005-data-enums-and-str-slicing.html">Lesson 0005</a>, your <code>enum</code> variants held integers like <code>i32</code> and <code>u8</code>.
+        As soon as you store a borrowed <code>&amp;str</code> inside a <code>struct</code> or <code>enum</code>, Rust requires an explicit <a href="https://doc.rust-lang.org/book/ch10-03-lifetime-syntax.html#lifetime-annotations-in-struct-definitions">lifetime parameter (<code>&lt;'a&gt;</code>)</a>:
+      </p>
+
+<pre><code>// Compile error: missing lifetime specifier on `&amp;str`
+// enum PlaylistOp { Play(&amp;str), Skip(usize) }
+
+// Adding &lt;'a&gt; means: "no PlaylistOp&lt;'a&gt; may outlive the input text it borrows from"
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PlaylistOp&lt;'a&gt; {
+    Play(&amp;'a str),
+    Rename { from: &amp;'a str, to: &amp;'a str },
+    Skip(usize),
+}
+
+fn parse_op&lt;'a&gt;(line: &amp;'a str) -&gt; Option&lt;PlaylistOp&lt;'a&gt;&gt; {
+    let words: Vec&lt;&amp;str&gt; = line.split_whitespace().collect();
+    match words.as_slice() {
+        ["PLAY", track] =&gt; Some(PlaylistOp::Play(track)),
+        ["RENAME", from, "TO", to] =&gt; Some(PlaylistOp::Rename { from, to }),
+        ["SKIP", n] =&gt; n.parse().ok().map(PlaylistOp::Skip),
+        _ =&gt; None,
+    }
+}</code></pre>
+
+      <p>
+        Two practical payoffs come directly from <code>&lt;'a&gt;</code>:
+      </p>
+      <ul>
+        <li><strong>Zero heap allocations per token:</strong> every <code>&amp;'a str</code> points straight into the original input string instead of allocating owned <code>String</code>s.</li>
+        <li><strong><code>Copy</code> still works:</strong> shared references (<code>&amp;'a str</code>) implement <code>Copy</code> (only <code>&amp;mut T</code> does not). So an enum holding <code>&amp;'a str</code> and <code>usize</code> can derive <code>Copy</code>—meaning <code>let op = ops[key];</code> copies the tiny enum by value and ends the borrow on <code>ops</code> immediately.</li>
+      </ul>
+
+      <div class="callout">
+        <strong>Why functions often omit <code>&lt;'a&gt;</code> while structs/enums never can:</strong>
+        Functions benefit from <a href="https://doc.rust-lang.org/book/ch10-03-lifetime-syntax.html#lifetime-elision">lifetime elision</a> (e.g., <code>fn first(s: &amp;str) -&gt; &amp;str</code>), whereas data definitions must declare <code>&lt;'a&gt;</code> explicitly so every caller's borrow scope is part of the type signature.
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Retrieval Check (Test Your Mental Model)</h2>
+
+      <div class="quiz" data-answer="1" data-explanation="Slice patterns work on &[T] slices or arrays, not Vec<T> directly; .as_slice() produces a zero-cost &[&str] view.">
+        <p><strong>Q1.</strong> Why do we call <code>.as_slice()</code> on a <code>Vec&lt;&amp;str&gt;</code> before matching with <code>["MOVE", from, "TO", to]</code>?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Vec values must become arrays before matching</button>
+          <button class="quiz-option" type="button">Slice patterns match against borrowed slice views</button>
+          <button class="quiz-option" type="button">Calling as_slice clones strings onto the stack</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="2" data-explanation="Binding a rest pattern with tail @ .. yields a borrowed subslice &[&str] covering zero or more trailing elements.">
+        <p><strong>Q2.</strong> In <code>match words.as_slice() { ["TAG", id, rest @ ..] =&gt; ... }</code>, what is the type of <code>rest</code> when <code>words</code> is <code>Vec&lt;&amp;str&gt;</code>?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">An owned vector of string slices</button>
+          <button class="quiz-option" type="button">A single joined string slice value</button>
+          <button class="quiz-option" type="button">A borrowed subslice of string slices</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+
+      <div class="quiz" data-answer="0" data-explanation="Shared references (&'a str) implement Copy, so when every variant field is Copy, the enum itself can derive Copy.">
+        <p><strong>Q3.</strong> Why can <code>enum PlaylistOp&lt;'a&gt; { Play(&amp;'a str), Skip(usize) }</code> still derive <code>Copy</code>?</p>
+        <div class="quiz-options">
+          <button class="quiz-option" type="button">Shared string slices implement Copy like integers</button>
+          <button class="quiz-option" type="button">Lifetime markers disable move semantics in Rust</button>
+          <button class="quiz-option" type="button">Derived enums duplicate heap memory on reads</button>
+        </div>
+        <p class="quiz-feedback"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Recommended Primary Reading</h2>
+      <p>
+        Read <a href="https://doc.rust-lang.org/book/ch10-03-lifetime-syntax.html">The Rust Programming Language, Ch. 10.3: Validating References with Lifetimes</a> (10 minutes) for the intuition behind <code>&lt;'a&gt;</code> annotations in functions and structs, and bookmark <a href="https://doc.rust-lang.org/rust-by-example/flow_control/match/destructuring/destructure_slice.html">Rust By Example: Destructuring Slices</a> for slice pattern syntax.
+      </p>
+    </section>
+
+    <nav class="related">
+      <strong>Keep handy:</strong>
+      <a href="../reference/slice-patterns-and-lifetimes.html">Reference Sheet: Slice Patterns &amp; Lifetimes</a> ·
+      <a href="./0006-vecdeque-and-map-collections.html">Previous: Lesson 0006</a> ·
+      <a href="./0005-data-enums-and-str-slicing.html">Lesson 0005</a> ·
+      <a href="./0004-iterator-search-and-slice-chunks.html">Lesson 0004</a> ·
+      <a href="./0003-slices-indexing-and-hashset.html">Lesson 0003</a> ·
+      <a href="./0002-chars-enums-and-match.html">Lesson 0002</a> ·
+      <a href="./0001-parsing-lines-and-entry-api.html">Lesson 0001</a>
+    </nav>
+  </main>
+
+  <footer>
+    Hitting a lifetime mismatch like <code>borrowed value does not live long enough</code>? Paste the compiler error and ask follow-up questions anytime — your agent is your Rust tutor.
+  </footer>
+</body>
+</html>

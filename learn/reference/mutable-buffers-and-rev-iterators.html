@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Reference · Mutable Byte Buffers &amp; Reverse Iterators</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <header>
+    <p class="eyebrow">Reference Sheet · Pure-std Rust</p>
+    <h1>Mutable Byte Buffers (<code>Vec&lt;u8&gt;</code>) &amp; Reverse Iterators</h1>
+    <p>Printable summary of <a href="https://doc.rust-lang.org/std/vec/struct.Vec.html"><code>Vec&lt;u8&gt;</code> self-extension</a>, <a href="https://doc.rust-lang.org/std/string/struct.String.html#method.from_utf8"><code>String::from_utf8</code></a>, and <a href="https://doc.rust-lang.org/std/iter/trait.DoubleEndedIterator.html"><code>DoubleEndedIterator</code></a> vs. <a href="https://doc.rust-lang.org/std/primitive.slice.html#method.reverse"><code>slice::reverse()</code></a>.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Editable ASCII Buffers &amp; Avoiding E0502 Self-Borrows</h2>
+<pre><code>let mut buf: Vec&lt;u8&gt; = b"LOG:01;".to_vec();
+buf[4] = b'9';                      // O(1) mutable ASCII byte write
+
+// Self-extension without holding `&amp;buf[..]` across `&amp;mut buf`:
+buf.extend_from_within(0..3);       // copies range inside one `&amp;mut self` call
+
+// Or stage transformed bytes first so the immutable borrow ends:
+let extra: Vec&lt;u8&gt; = buf[0..3].iter().map(u8::to_ascii_lowercase).collect();
+buf.extend_from_slice(&amp;extra);
+
+// Zero-copy conversion back to text (validates UTF-8 in place):
+let s: &amp;str = std::str::from_utf8(&amp;buf).expect("valid UTF-8");
+let owned: String = String::from_utf8(buf).expect("valid UTF-8");</code></pre>
+    </section>
+
+    <section>
+      <h2><code>DoubleEndedIterator::rev()</code> vs. <code>slice::reverse()</code></h2>
+<pre><code>let readings = [14, 18, 16, 21];
+
+// Lazy O(1) reverse iteration (does not allocate or mutate)
+for &amp;r in readings.iter().rev() { /* 21, 16, 18, 14 */ }
+let desc: Vec&lt;usize&gt; = (1..=4).rev().collect(); // [4, 3, 2, 1]
+
+// In-place slice reversal (mutates `&amp;mut [T]`, returns `()`)
+let mut copy = readings;
+copy.reverse();                     // [21, 16, 18, 14]
+copy[1..3].reverse();               // reverses only indices 1..3</code></pre>
+    </section>
+
+    <nav class="related">
+      <strong>Source Lesson:</strong> <a href="../lessons/0008-mutable-buffers-and-rev-iterators.html">Lesson 0008 · Mutable Buffers &amp; Reverse Iterators</a> ·
+      <a href="./slice-patterns-and-lifetimes.html">Slice Patterns &amp; Lifetimes</a> ·
+      <a href="./vecdeque-and-map-collections.html">VecDeque &amp; Map Collections</a> ·
+      <a href="./data-enums-and-str-slicing.html">Data Enums &amp; String Affixes</a> ·
+      <a href="./iterator-search-and-chunks.html">Iterators &amp; Chunks</a> ·
+      <a href="./slices-and-hashset.html">Slices &amp; HashSet</a> ·
+      <a href="./chars-enums-and-match.html">Chars, Enums &amp; Modulo</a> ·
+      <a href="./str-parsing-and-hashmap.html">HashMap &amp; Parsing</a>
+    </nav>
+  </main>
+</body>
+</html>
